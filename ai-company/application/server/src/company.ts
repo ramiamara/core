@@ -31,6 +31,7 @@ export class Company {
     this.registry = new Registry();
     this.registry.reload();
     this.tasks = new TaskStore(this.db, this.bus);
+    this.tasks.nameOf = (id) => (id === 'ceo' ? 'CEO' : this.registry.get(id)?.name ?? id);
     this.messaging = new Messaging(this.db, this.bus, this.registry);
     this.messaging.syncStructuralChannels();
     this.approvals = new Approvals(this.db, this.bus, this.audit, this.registry, this.tasks);

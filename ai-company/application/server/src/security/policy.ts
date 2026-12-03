@@ -41,6 +41,11 @@ const WRITE_DENIED: RegExp[] = [
   /^company\.config\.json$/,
 ];
 
+/** True when a company-relative path is off-limits to everyone (secrets, database, VCS, dependencies). */
+export function isAlwaysDenied(rel: string): boolean {
+  return ALWAYS_DENIED.some((r) => r.test(rel));
+}
+
 const FILE_TOOLS_READ = new Set(['Read', 'Glob', 'Grep']);
 const FILE_TOOLS_WRITE = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const HARMLESS = new Set(['TodoWrite']);

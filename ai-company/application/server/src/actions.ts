@@ -78,7 +78,7 @@ export class CompanyActions {
     if (ctx.revisionsRequested.length) throw new ActionError('You requested revisions in this turn; end your turn and you will be resumed when they are done.');
     const files = this.verifyDeliverables(t.id, deliverables);
     const toCeo = t.createdBy === 'ceo' && !t.parentId;
-    this.tasks.transition(t.id, toCeo ? 'review' : 'done', ctx.employeeId, toCeo ? `"${t.title}" is ready for CEO review` : `${ctx.employeeId} completed "${t.title}"`, {
+    this.tasks.transition(t.id, toCeo ? 'review' : 'done', ctx.employeeId, toCeo ? `"${t.title}" is ready for CEO review` : `${this.registry.get(ctx.employeeId)?.name ?? ctx.employeeId} completed "${t.title}"`, {
       resultSummary: summary, deliverables: files, progress: 100, failureReason: null,
     });
     ctx.outcome = 'completed';

@@ -174,7 +174,7 @@ export class Runtime {
       .run(runId, opts.kind, e.id, task?.id ?? null, opts.channelId, this.provider.name, model, 'running', now());
     const insertEvent = this.db.prepare('INSERT INTO run_events (run_id, ts, type, data) VALUES (?,?,?,?)');
     this.setState(e.id, 'thinking', task ? task.title : 'Conversation', task?.id ?? null, runId);
-    this.bus.publish({ type: 'run.started', actor: e.id, employeeId: e.id, taskId: task?.id ?? null, summary: `${e.name} started ${task ? `"${task.title}"` : 'a conversation'}`, data: { runId, kind: opts.kind, model } });
+    this.bus.publish({ type: 'run.started', actor: e.id, employeeId: e.id, taskId: task?.id ?? null, summary: `${e.name} began a Claude run (${model}) ${task ? `for "${task.title}"` : 'to reply in a conversation'}`, data: { runId, kind: opts.kind, model } });
 
     const onEvent = (ev: AgentEvent) => {
       insertEvent.run(runId, now(), ev.type, JSON.stringify(redact(ev)));

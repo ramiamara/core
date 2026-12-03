@@ -2,7 +2,9 @@
 
 A local, multi-agent operating system for an AI company. You are the CEO. Every employee is an independent Claude agent with a role, system prompt, private memory, skills, permissions, KPIs and a manager. Work runs through a persistent task orchestrator: delegation, review, approvals, retries and audit. Execution goes through the **Claude Agent SDK**, the documented programmatic interface to Claude Code.
 
-> **Status (Phase 1–3 of 7):** company workspace, employee foundation, permission model and the agent execution engine are built and tested, including against real Claude runs. The 3D office and the CEO dashboard UI are Phases 4–5 (see [docs/IMPLEMENTATION-PLAN.md](docs/IMPLEMENTATION-PLAN.md)). Today you drive the company through the REST/WebSocket API.
+> **Status (Phase 1–4 of 7):** company workspace, employee foundation, permission model, the agent execution engine and the 3D virtual office are built and tested, including against real Claude runs. The full CEO dashboard (approval queue, task board, org chart, performance views) is Phase 5 (see [docs/IMPLEMENTATION-PLAN.md](docs/IMPLEMENTATION-PLAN.md)).
+
+![The virtual office](docs/screenshots/phase4-office.png)
 
 ## Quick start
 
@@ -14,7 +16,15 @@ npm install
 npm run seed      # creates/refreshes the company workspace (idempotent; keeps existing files)
 npm test          # 22 tests: security policy, orchestration, approvals, recovery, API
 npm start         # API on http://127.0.0.1:4870/api
+
+# The virtual office (built once; the server then serves it on the same local address)
+cd ../web
+npm install
+npm run build     # → application/web/dist, served at http://127.0.0.1:4870/
+# or, while developing the UI: npm run dev  (http://localhost:5173, proxies /api to the server)
 ```
+
+Open http://127.0.0.1:4870/ and paste the CEO token (below). The office shows every employee at their desk; their state comes only from live backend events (`/api/live`). Click a person for their profile, tasks, memory, permissions, direct chat and "assign task"; answer a blocked task or accept/send back finished work from the same drawer. The right panel has the activity feed and the company/department channels with full-text search. The red button is the company-wide emergency stop.
 
 On first start a CEO token is written to `database/ceo-token` (owner-only, git-ignored). Every API call needs it:
 
@@ -38,7 +48,7 @@ api -X POST http://127.0.0.1:4870/api/emergency-stop -d '{"reason":"…"}'
 api -X POST http://127.0.0.1:4870/api/resume
 ```
 
-Live events (the feed that will drive the 3D office): `ws://127.0.0.1:4870/api/live?token=$TOKEN`.
+Live events (the feed that drives the 3D office): `ws://127.0.0.1:4870/api/live?token=$TOKEN`.
 
 Validate against real Claude (uses a temporary copy of the workspace, costs a few cents): `npm run e2e:real`.
 

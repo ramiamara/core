@@ -10,6 +10,7 @@ await app.listen({ host, port });
 
 console.log(`AI Company OS — ${company.config.company.name}`);
 console.log(`  API:        http://${host}:${port}/api`);
+console.log(`  Office:     http://${host}:${port}/  (if application/web has been built)`);
 console.log(`  Employees:  ${company.registry.active().length} active in ${company.registry.departments.size} departments`);
 console.log(`  Runtime:    ${company.runtime.isHalted() ? 'HALTED (POST /api/resume to continue)' : 'running'} · provider claude-agent-sdk · model ${company.config.runtime.defaultModel}`);
 console.log(`  CEO token:  stored in database/ceo-token (send as "Authorization: Bearer <token>")`);

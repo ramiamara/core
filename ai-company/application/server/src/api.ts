@@ -3,10 +3,15 @@ import websocket from '@fastify/websocket';
 import { getSessionMessages, listSessions } from '@anthropic-ai/claude-agent-sdk';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import fastifyStatic from '@fastify/static';
 import { z } from 'zod';
 import type { Company } from './company.js';
 import { dmChannelId } from './messaging.js';
-import { companyPath } from './paths.js';
+import { companyPath, companyRoot } from './paths.js';
+import { redact } from './events.js';
+import { isAlwaysDenied, resolveSafe } from './security/policy.js';
 import { EmployeeMemory } from './memory.js';
 
 /** CEO access token, created on first start in database/ (git-ignored, owner-only permissions). */
@@ -157,6 +162,21 @@ export async function buildApi(company: Company, token = ceoToken()): Promise<Fa
   app.post('/api/emergency-stop', async (req) => ({ aborted: runtime.halt(String((req.body as any)?.reason ?? 'CEO emergency stop')) }));
   app.post('/api/resume', async () => { runtime.resume(); return { ok: true }; });
 
+  // ── work products (read-only, for the CEO): deliverables, projects, reports, shared knowledge ──
+  const READABLE = /^(deliverables|projects|reports|shared-knowledge|company|departments)\//;
+  app.get('/api/files', async (req, reply) => {
+    const requested = String((req.query as any).path ?? '');
+    const root = fs.realpathSync(companyRoot());
+    const abs = resolveSafe(requested, root);
+    const rel = path.relative(root, abs).split(path.sep).join('/');
+    if (rel.startsWith('..') || path.isAbsolute(rel) || isAlwaysDenied(rel) || !READABLE.test(rel))
+      return reply.code(403).send({ error: 'That path is not a readable work product.' });
+    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) return reply.code(404).send({ error: 'File not found' });
+    const size = fs.statSync(abs).size;
+    const content = fs.readFileSync(abs, 'utf8').slice(0, 200_000);
+    return { path: rel, size, truncated: size > 200_000, content: redact(content) };
+  });
+
   // ── existing Claude Code sessions (read-only, via the SDK's documented session APIs) ──
   app.get('/api/claude-sessions', async (req) => {
     const dir = (req.query as any).dir as string | undefined;
@@ -172,6 +192,16 @@ export async function buildApi(company: Company, token = ceoToken()): Promise<Fa
     send({ type: 'hello', overview: company.overview(), states: runtime.employeeStates() });
     socket.on('close', () => bus.off('event', onEvent));
   });
+
+  // ── the CEO web app (built by application/web), served from the same local origin ──
+  const webDist = process.env.AICO_WEB_DIST ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist');
+  if (fs.existsSync(path.join(webDist, 'index.html'))) {
+    await app.register(fastifyStatic, { root: webDist, prefix: '/' });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.method === 'GET' && !req.url.startsWith('/api')) return reply.sendFile('index.html');
+      reply.code(404).send({ error: 'Not found' });
+    });
+  }
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof z.ZodError) return reply.code(400).send({ error: 'Invalid request', issues: err.issues });

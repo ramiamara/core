@@ -32,6 +32,9 @@ export interface NewTask {
 }
 
 export class TaskStore {
+  /** Display-name resolver for event summaries (set by Company; ids are kept in event data). */
+  nameOf: (id: string) => string = (id) => id;
+
   constructor(private db: DB, private bus: EventBus) {}
 
   create(t: NewTask): Task {
@@ -52,7 +55,7 @@ export class TaskStore {
     const task = this.get(id)!;
     this.bus.publish({
       type: 'task.created', actor: t.createdBy, employeeId: t.assignee, taskId: id,
-      summary: `${t.createdBy} assigned "${t.title}" to ${t.assignee}`, data: { parentId: task.parentId, projectId, priority: task.priority, dependsOn: deps },
+      summary: `${this.nameOf(t.createdBy)} assigned "${t.title}" to ${this.nameOf(t.assignee)}`, data: { parentId: task.parentId, projectId, priority: task.priority, dependsOn: deps },
     });
     this.refreshDependencies();
     return task;
