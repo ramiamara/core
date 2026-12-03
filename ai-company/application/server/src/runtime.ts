@@ -181,7 +181,10 @@ export class Runtime {
       if (ev.type === 'tool_call') {
         const input = ev.input as any;
         const state = stateForTool(ev.name, input);
-        const target = input?.assignee ?? (typeof input?.to === 'string' && !input.to.includes(':') ? input.to : undefined);
+        // The colleague this call involves (delegation, direct message, revision request), for the office view.
+        const target = input?.assignee
+          ?? (typeof input?.to === 'string' && !input.to.includes(':') && input.to !== 'ceo' ? input.to : undefined)
+          ?? (ev.name === 'mcp__company__request_revision' && typeof input?.taskId === 'string' ? this.tasks.get(input.taskId)?.assignee : undefined);
         const detail = `${ev.name.replace('mcp__company__', '')}${input?.file_path ? ` ${String(input.file_path).split('/').slice(-2).join('/')}` : input?.query ? ` "${String(input.query).slice(0, 60)}"` : ''}`;
         this.setState(e.id, state, detail, task?.id ?? null, runId);
         this.bus.publish({ type: 'run.tool_call', actor: e.id, employeeId: e.id, taskId: task?.id ?? null, summary: `${e.name}: ${detail}`, data: { runId, tool: ev.name, withEmployee: target }, persist: false });

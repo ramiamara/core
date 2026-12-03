@@ -1,84 +1,133 @@
 import { Html, OrbitControls } from '@react-three/drei';
-import { Canvas } from '@react-three/fiber';
-import { useEffect, useMemo, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { EmployeeState } from '../api';
 import { useCompany } from '../store';
 import { Avatar, type AvatarTarget } from './Avatar';
-import { Bookshelf, Chair, CoffeeTable, Desk, MeetingTable, Partition, Plant, ReceptionDesk, Screen, Sofa, Whiteboard } from './Furniture';
-import { buildLayout, type OfficeLayout, type Zone } from './layout';
+import { Bookshelf, Chair, CoffeeCounter, CoffeeTable, Desk, MeetingTable, PingPongTable, Plant, RoundTable, Rug, Screen, ShellChair, Sofa, WallSegment } from './Furniture';
+import { buildLayout, type BreakSpot, type OfficeLayout, type Zone } from './layout';
+
+const FOV = 32;
+const PANEL_PX = 372; // right side panel width + margin
+const TOP_PX = 84; // top bar
+const BOTTOM_PX = 56; // room tabs
+const BREAK_AFTER_MS = 45_000; // idle this long before a break is shown
+const BREAK_SLOT_MS = 3 * 60_000; // who is on break changes every few minutes
+const BREAK_SHARE = 35; // % of eligible idle employees on break in a slot
+
+function hash(s: string) {
+  let h = 2166136261;
+  for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return Math.abs(h);
+}
 
 export function Office() {
   const employees = useCompany((s) => s.employees);
   const departments = useCompany((s) => s.departments);
   const states = useCompany((s) => s.states);
   const collab = useCompany((s) => s.collaboratingWith);
+  const idleSince = useCompany((s) => s.idleSince);
+  const breaks = useCompany((s) => s.breaks);
   const pulses = useCompany((s) => s.pulses);
   const selected = useCompany((s) => s.selected);
   const select = useCompany((s) => s.select);
   const layout = useMemo(() => buildLayout(departments, employees), [departments, employees]);
 
-  // Re-evaluate time-bound collaboration targets.
-  const [, tick] = useState(0);
+  // Time-bound targets (collaboration windows, break slots) are re-evaluated every 2 s.
+  const [tick, setTick] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 2000);
+    const t = setInterval(() => setTick((n) => n + 1), 2000);
     return () => clearInterval(t);
   }, []);
 
-  /** Where each employee should be, derived only from backend state. */
+  /**
+   * Where each employee should be. Work positions come only from backend state/events:
+   * desk (working), meeting room (in_meeting), beside a colleague (real delegation, message,
+   * revision or hand-off within the last seconds). Breaks are shown only for people who are
+   * really idle, and end the moment a real event gives them work.
+   */
   const targets = useMemo(() => {
+    const now = Date.now();
     const out: Record<string, AvatarTarget> = {};
     const inMeeting = employees.filter((e) => states[e.id]?.state === 'in_meeting').map((e) => e.id).sort();
+
+    const slot = Math.floor(now / BREAK_SLOT_MS);
+    const onBreak = breaks
+      ? employees
+          .filter((e) => (states[e.id]?.state ?? 'idle') === 'idle' && idleSince[e.id] !== undefined && now - idleSince[e.id] >= BREAK_AFTER_MS && !(collab[e.id]?.until > now))
+          .filter((e) => hash(`${e.id}:${slot}`) % 100 < BREAK_SHARE)
+          .sort((a, b) => hash(`${a.id}:${slot}`) - hash(`${b.id}:${slot}`))
+      : [];
+    const spots = [...layout.breakSpots].sort((a, b) => hash(`${a.id}:${slot}`) - hash(`${b.id}:${slot}`));
+    const breakOf: Record<string, BreakSpot> = {};
+    const taken = new Set<string>();
+    for (const e of onBreak) {
+      const spot = spots.find((s) => !taken.has(s.id));
+      if (!spot) break;
+      taken.add(spot.id);
+      breakOf[e.id] = spot;
+    }
+    // Ping-pong needs two players; a lone player goes to a free seat instead.
+    const players = Object.entries(breakOf).filter(([, s]) => s.activity === 'pingpong');
+    if (players.length === 1) {
+      const alt = spots.find((s) => !taken.has(s.id) && s.activity !== 'pingpong');
+      if (alt) breakOf[players[0][0]] = alt;
+      else delete breakOf[players[0][0]];
+    }
+
     for (const e of employees) {
       const ws = layout.workstations.get(e.id);
       if (!ws) continue;
       const st = (states[e.id]?.state ?? 'idle') as EmployeeState;
       if (st === 'in_meeting') {
-        const seat = layout.meetingSeats[inMeeting.indexOf(e.id) % layout.meetingSeats.length];
-        out[e.id] = { seat, seated: true, key: `meet-${inMeeting.indexOf(e.id)}` };
+        const i = inMeeting.indexOf(e.id);
+        out[e.id] = { seat: layout.meetingSeats[i % layout.meetingSeats.length], seated: true, key: `meet-${i}` };
         continue;
       }
       const c = collab[e.id];
-      if (st === 'collaborating' && c && c.until > Date.now() && c.target !== e.id) {
+      if (c && c.until > now && c.target !== e.id) {
         const tws = layout.workstations.get(c.target);
         if (tws) {
-          // stand beside the colleague's desk, facing them
-          const pos: [number, number] = [tws.seat.pos[0] + 0.85, tws.seat.pos[1] + 0.35];
+          const pos: [number, number] = [tws.seat.pos[0] + 0.75, tws.seat.pos[1] + 0.2];
           out[e.id] = { seat: { pos, facing: Math.atan2(tws.seat.pos[0] - pos[0], tws.seat.pos[1] - pos[1]) }, seated: false, key: `with-${c.target}` };
           continue;
         }
       }
+      const b = breakOf[e.id];
+      if (b) {
+        out[e.id] = { seat: b, seated: b.seated, key: `break-${b.id}`, activity: b.activity };
+        continue;
+      }
       out[e.id] = { seat: ws.seat, seated: true, key: 'desk' };
     }
     return out;
-  }, [employees, states, collab, layout]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [employees, states, collab, idleSince, breaks, layout, tick]);
 
-  // Frame the whole floor; the target is nudged toward screen-right (world -x) so the
-  // office sits in the area left of the side panel.
-  const [cx0, cz] = layout.center;
-  const cx = cx0 - 4;
-  const span = Math.max(layout.width, layout.depth + 8);
   return (
-    <Canvas shadows dpr={[1, 2]} camera={{ position: [cx, span * 0.95, cz - span * 1.05], fov: 38, near: 0.5, far: 400 }} onPointerMissed={() => select(null)} gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping }}>
-      <color attach="background" args={['#0b1120']} />
-      <fog attach="fog" args={['#0b1120', 90, 200]} />
-      <hemisphereLight args={['#e0f2fe', '#1e293b', 0.9]} />
+    <Canvas shadows dpr={[1, 2]} camera={{ position: [layout.center[0], 60, layout.center[1] + 12], fov: FOV, near: 0.5, far: 500 }} onPointerMissed={() => select(null)} gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping }}>
+      <color attach="background" args={['#efe8dc']} />
+      <hemisphereLight args={['#fff8ee', '#cdb89a', 1.25]} />
       <directionalLight
-        position={[cx - 20, 40, -25]}
-        intensity={2.2}
+        position={[layout.center[0] - 18, 45, layout.center[1] - 14]}
+        intensity={2.1}
         castShadow
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-45}
-        shadow-camera-right={45}
-        shadow-camera-top={45}
-        shadow-camera-bottom={-45}
-        shadow-camera-far={150}
+        shadow-camera-left={-40}
+        shadow-camera-right={40}
+        shadow-camera-top={40}
+        shadow-camera-bottom={-40}
+        shadow-camera-far={160}
         shadow-bias={-0.0004}
-        target-position={[cx, 0, cz]}
+        target-position={[layout.center[0], 0, layout.center[1]]}
       />
-      <pointLight position={[cx, 8, cz]} intensity={60} distance={60} color="#fde68a" />
+      <ambientLight intensity={0.25} />
 
       <Floor layout={layout} />
+      {layout.walls.map((w, i) => (
+        <WallSegment key={i} from={w.from} to={w.to} kind={w.kind} />
+      ))}
       {layout.zones.map((z) => (
         <ZoneView key={z.id} zone={z} layout={layout} states={states} />
       ))}
@@ -96,80 +145,121 @@ export function Office() {
           />
         ) : null,
       )}
-      <OrbitControls
-        target={[cx, 0, cz]}
-        makeDefault
-        enableDamping
-        minPolarAngle={0.35}
-        maxPolarAngle={1.2}
-        minDistance={10}
-        maxDistance={130}
-        screenSpacePanning={false}
-      />
+      <OrbitControls makeDefault enableDamping minPolarAngle={0} maxPolarAngle={1.05} minDistance={8} maxDistance={140} screenSpacePanning mouseButtons={{ LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }} />
+      <CameraRig layout={layout} />
     </Canvas>
   );
 }
 
+/** Moves the camera to the view chosen in the room tabs, then hands control back to the user. */
+function CameraRig({ layout }: { layout: OfficeLayout }) {
+  const view = useCompany((s) => s.view);
+  const controls = useThree((s) => s.controls) as unknown as OrbitControlsImpl | null;
+  const { camera, size } = useThree();
+  const goal = useRef<{ target: THREE.Vector3; pos: THREE.Vector3 } | null>(null);
+
+  useEffect(() => {
+    const v = layout.views[view.id];
+    const tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    const aspect = size.width / size.height;
+    const usable = Math.max(0.4, 1 - PANEL_PX / size.width);
+    const usableV = Math.max(0.5, 1 - (TOP_PX + BOTTOM_PX) / size.height);
+    // Height so the view fits in the part of the screen not covered by the side panel, top bar and tabs.
+    const h = Math.max(v.d / (2 * tan * usableV), v.w / (2 * tan * aspect * usable)) * 1.03;
+    const visibleH = 2 * h * tan;
+    const visibleW = visibleH * aspect;
+    const shiftX = (visibleW * (PANEL_PX / 2)) / size.width; // keep the view centred in the free area
+    const shiftZ = -(visibleH * ((TOP_PX - BOTTOM_PX) / 2)) / size.height;
+    const target = new THREE.Vector3(v.target[0] + shiftX, 0, v.target[1] + shiftZ);
+    goal.current = { target, pos: new THREE.Vector3(target.x, h, target.z + h * 0.2) };
+  }, [view, layout, size.width, size.height]);
+
+  useFrame((_, dt) => {
+    const g = goal.current;
+    if (!g || !controls) return;
+    const k = 1 - Math.exp(-dt * 5);
+    controls.target.lerp(g.target, k);
+    camera.position.lerp(g.pos, k);
+    controls.update();
+    if (camera.position.distanceTo(g.pos) < 0.05 && controls.target.distanceTo(g.target) < 0.05) goal.current = null;
+  });
+  return null;
+}
+
 function Floor({ layout }: { layout: OfficeLayout }) {
-  const w = layout.width + 8;
-  const d = layout.depth + 8;
-  const tex = useMemo(() => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 256;
-    const g = c.getContext('2d')!;
-    g.fillStyle = '#cbd5e1';
-    g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = '#b6c2d1';
-    g.lineWidth = 2;
-    for (let i = 0; i <= 256; i += 64) {
-      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke();
-      g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke();
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(w / 2.5, d / 2.5);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  }, [w, d]);
+  const tex = useMemo(() => parquetTexture(layout.width, layout.depth), [layout.width, layout.depth]);
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[layout.width / 2, 0, layout.depth / 2]} receiveShadow>
-        <planeGeometry args={[w, d]} />
-        <meshStandardMaterial map={tex} roughness={0.85} />
+        <planeGeometry args={[layout.width, layout.depth]} />
+        <meshStandardMaterial map={tex} roughness={0.7} />
       </mesh>
-      {/* outer walls (back and sides only, so the camera side stays open) */}
-      {[
-        { p: [layout.width / 2, 1.5, layout.depth + 4] as const, s: [w, 3, 0.3] as const },
-        { p: [-4, 1.5, layout.depth / 2] as const, s: [0.3, 3, d] as const },
-        { p: [layout.width + 4, 1.5, layout.depth / 2] as const, s: [0.3, 3, d] as const },
-      ].map((wall, i) => (
-        <mesh key={i} position={wall.p as any} receiveShadow castShadow>
-          <boxGeometry args={wall.s as any} />
-          <meshStandardMaterial color="#e2e8f0" roughness={0.9} />
-        </mesh>
-      ))}
+      {/* the building's footprint shadow on the page */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[layout.width / 2 + 0.4, -0.02, layout.depth / 2 + 0.6]}>
+        <planeGeometry args={[layout.width + 1.2, layout.depth + 1.2]} />
+        <meshBasicMaterial color="#d9cfbf" />
+      </mesh>
     </group>
   );
 }
 
-function ZoneLabel({ zone, sub }: { zone: Zone; sub?: string }) {
-  const front = zone.kind === 'department' ? zone.z0 + 0.25 : zone.z0 + zone.d - 0.25;
-  return (
-    <Html position={[zone.x0 + zone.w / 2, 0.05, front]} center distanceFactor={44} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
-      <div className={`whitespace-nowrap rounded-md px-2 py-0.5 font-bold uppercase tracking-wider text-white shadow ${zone.kind === 'department' ? 'text-[13px]' : 'text-[9px]'}`} style={{ background: zone.color + 'dd' }}>
-        {zone.name}
-        {sub && <span className="ml-1 font-medium normal-case tracking-normal opacity-80">{sub}</span>}
-      </div>
-    </Html>
-  );
+/** Herringbone oak parquet, drawn once on a canvas and tiled. */
+function parquetTexture(w: number, d: number) {
+  const U = 32; // px per unit (a plank is 2×1 units)
+  const T = 16; // tile size in units
+  const c = document.createElement('canvas');
+  c.width = c.height = U * T;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#b97f48';
+  g.fillRect(0, 0, c.width, c.height);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const plank = (x: number, y: number, pw: number, ph: number) => {
+    const tone = 0.88 + rnd() * 0.22;
+    const base = [205, 145, 88].map((v) => Math.min(255, Math.round(v * tone)));
+    for (const ox of [-T, 0, T])
+      for (const oy of [-T, 0, T]) {
+        const px = (x + ox) * U;
+        const py = (y + oy) * U;
+        if (px > c.width || py > c.height || px + pw * U < 0 || py + ph * U < 0) continue;
+        g.fillStyle = `rgb(${base.join(',')})`;
+        g.fillRect(px, py, pw * U, ph * U);
+        g.strokeStyle = 'rgba(120,72,32,0.18)';
+        g.lineWidth = 1;
+        for (let k = 1; k < 4; k++) {
+          g.beginPath();
+          if (pw > ph) { g.moveTo(px + 2, py + (k * ph * U) / 4 + rnd() * 2); g.lineTo(px + pw * U - 2, py + (k * ph * U) / 4 + rnd() * 2); }
+          else { g.moveTo(px + (k * pw * U) / 4 + rnd() * 2, py + 2); g.lineTo(px + (k * pw * U) / 4 + rnd() * 2, py + ph * U - 2); }
+          g.stroke();
+        }
+        g.strokeStyle = 'rgba(92,55,24,0.55)';
+        g.lineWidth = 1.5;
+        g.strokeRect(px + 0.75, py + 0.75, pw * U - 1.5, ph * U - 1.5);
+      }
+  };
+  // Staircase herringbone: strips of (horizontal, vertical) 2×1 planks, repeating every 4 units.
+  for (let s = -1; s < T / 4 + 1; s++)
+    for (let k = 0; k < T; k++) {
+      plank((((k + 4 * s) % T) + T) % T, k, 2, 1);
+      plank((((k + 4 * s) % T) + T) % T, (k + 1) % T, 1, 2);
+    }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const tileWorld = 4.2; // metres per tile → planks about 0.5 m long
+  t.repeat.set(w / tileWorld, d / tileWorld);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
 }
 
-function Rug({ zone, opacity = 0.22 }: { zone: Zone; opacity?: number }) {
+function ZoneLabel({ x, z, text, sub, size = 12 }: { x: number; z: number; text: string; sub?: string; size?: number }) {
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[zone.x0 + zone.w / 2, 0.01, zone.z0 + zone.d / 2]} receiveShadow>
-      <planeGeometry args={[zone.w, zone.d]} />
-      <meshStandardMaterial color={zone.color} transparent opacity={opacity} roughness={1} />
-    </mesh>
+    <Html position={[x, 0.05, z]} zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
+      <div className="whitespace-nowrap font-semibold tracking-wide text-white/85 [text-shadow:0_1px_2px_rgba(0,0,0,0.35)]" style={{ fontSize: size }}>
+        {text}
+        {sub && <span className="ml-1.5 font-normal opacity-75">{sub}</span>}
+      </div>
+    </Html>
   );
 }
 
@@ -177,139 +267,100 @@ function ZoneView({ zone, layout, states }: { zone: Zone; layout: OfficeLayout; 
   const { x0, z0, w, d } = zone;
   const x1 = x0 + w;
   const z1 = z0 + d;
-  const doorHalf = 1.4;
-
-  if (zone.kind === 'department') {
-    const desks = [...layout.workstations.values()].filter((ws) => ws.zoneId === zone.id);
-    return (
-      <group>
-        <Rug zone={zone} />
-        <ZoneLabel zone={zone} sub={`${desks.length}`} />
-        {/* open front (−z) with a door gap, glass on the sides and back */}
-        <Partition from={[x0, z0]} to={[x0 + w / 2 - doorHalf, z0]} height={0.9} />
-        <Partition from={[x0 + w / 2 + doorHalf, z0]} to={[x1, z0]} height={0.9} />
-        <Partition from={[x0, z0]} to={[x0, z1]} />
-        <Partition from={[x1, z0]} to={[x1, z1]} />
-        <Partition from={[x0, z1]} to={[x1, z1]} />
-        {desks.map((ws) => (
-          <group key={ws.employeeId}>
-            <Desk position={[ws.desk[0], 0, ws.desk[1]]} state={states[ws.employeeId]?.state} />
-            <Chair position={[ws.seat.pos[0], 0, ws.seat.pos[1] + 0.1]} rotation={0} color={zone.color} />
-          </group>
-        ))}
-        <Plant position={[x1 - 0.6, 0, z1 - 0.6]} />
-        <Plant position={[x0 + 0.6, 0, z1 - 0.6]} scale={0.8} />
-        {['research', 'hr', 'finance', 'security'].includes(zone.departmentId ?? '') && <Bookshelf position={[x0 + w / 2, 0, z1 - 0.35]} rotation={Math.PI} />}
-        {['technology', 'marketing', 'operations', 'management'].includes(zone.departmentId ?? '') && <Whiteboard position={[x0 + w / 2, 0, z1 - 0.3]} rotation={Math.PI} />}
-      </group>
-    );
-  }
-
-  // Shared rooms in the front strip open toward +z.
-  const walls = (
-    <>
-      <Partition from={[x0, z0]} to={[x1, z0]} height={1} />
-      <Partition from={[x0, z0]} to={[x0, z1]} />
-      <Partition from={[x1, z0]} to={[x1, z1]} />
-      <Partition from={[x0, z1]} to={[x0 + w / 2 - doorHalf, z1]} />
-      <Partition from={[x0 + w / 2 + doorHalf, z1]} to={[x1, z1]} />
-    </>
-  );
   const cx = x0 + w / 2;
   const cz = z0 + d / 2;
 
   switch (zone.kind) {
-    case 'reception':
+    case 'department': {
+      const desks = [...layout.workstations.values()].filter((ws) => ws.zoneId === zone.id);
       return (
         <group>
-          <Rug zone={zone} opacity={0.15} />
-          <ZoneLabel zone={zone} />
-          <ReceptionDesk position={[cx, 0, cz - 0.6]} />
-          <Plant position={[x0 + 0.8, 0, z0 + 0.8]} scale={1.3} />
-          <Plant position={[x1 - 0.8, 0, z0 + 0.8]} scale={1.3} />
-          <Sofa position={[cx, 0, z0 + 1.2]} rotation={0} color="#64748b" />
+          <Rug x0={x0} z0={z0} w={w} d={d} color={zone.color} />
+          <ZoneLabel x={x0 + 0.35} z={z1 - 0.55} text={zone.name} sub={`${desks.length}`} />
+          {desks.map((ws) => (
+            <group key={ws.employeeId}>
+              <Desk position={[ws.desk[0], 0, ws.desk[1]]} state={states[ws.employeeId]?.state} />
+              <Chair position={[ws.seat.pos[0], 0, ws.seat.pos[1] + 0.1]} rotation={0} />
+            </group>
+          ))}
+        </group>
+      );
+    }
+    case 'meeting': {
+      const tx = cx + 0.3;
+      return (
+        <group>
+          <Rug x0={x0 + 0.5} z0={z0 + 0.9} w={w - 1} d={d - 1.6} color="#a5886a" opacity={0.5} />
+          <ZoneLabel x={x0 + 0.6} z={z1 - 0.7} text="Meeting room" />
+          <MeetingTable position={[tx, 0, 4.8]} />
+          {layout.meetingSeats.map((s, i) => (
+            <Chair key={i} position={[s.pos[0] - Math.sin(s.facing) * 0.1, 0, s.pos[1] - Math.cos(s.facing) * 0.1]} rotation={s.facing + Math.PI} />
+          ))}
+          <Screen position={[x0 + 0.35, 0, 4.8]} rotation={Math.PI / 2} width={2.6} glow="#1e3a8a" />
+          <Plant position={[x1 - 0.8, 0, 0.9]} />
+        </group>
+      );
+    }
+    case 'cafeteria': {
+      const tables: [number, number][] = [[x0 + 3, 5.2], [x0 + 7.6, 6.4]];
+      return (
+        <group>
+          <ZoneLabel x={x0 + 0.6} z={z1 - 0.7} text="Cafeteria" />
+          <CoffeeCounter position={[x1 - 3.2, 0, 0.55]} length={6} />
+          {tables.map(([x, z], i) => (
+            <group key={i}>
+              <RoundTable position={[x, 0, z]} />
+              {layout.breakSpots.filter((s) => s.id.startsWith(`cafe-${i}-`)).map((s) => (
+                <ShellChair key={s.id} position={[s.pos[0], 0, s.pos[1]]} rotation={s.facing} />
+              ))}
+            </group>
+          ))}
+          <Plant position={[x0 + 0.8, 0, 0.9]} scale={1.1} />
+          <Plant position={[x1 - 0.8, 0, z1 - 0.8]} />
+        </group>
+      );
+    }
+    case 'executive':
+      return (
+        <group>
+          <Rug x0={x0} z0={z0} w={w} d={d} color={zone.color} opacity={0.55} />
+          <ZoneLabel x={x0 + 0.4} z={z1 - 0.65} text="Executive office" sub="CEO" />
+          <group position={[cx, 0, z0 + 2.95]} scale={1.25}>
+            <Desk position={[0, 0, 0]} />
+          </group>
+          <Chair position={[cx, 0, z0 + 4.1]} color="#3f2a1a" />
+          <Sofa position={[x0 + 0.8, 0, z0 + 5.8]} rotation={-Math.PI / 2} color="#5b4636" />
+          <Bookshelf position={[x1 - 1.3, 0, z0 + 0.35]} />
+          <Plant position={[x1 - 0.6, 0, z1 - 0.6]} scale={1.1} />
         </group>
       );
     case 'lounge':
       return (
         <group>
-          <Rug zone={zone} />
-          <ZoneLabel zone={zone} />
-          {walls}
-          <Sofa position={[cx - 1.6, 0, z0 + 1.3]} color="#7c3aed" />
-          <Sofa position={[cx + 1.6, 0, z0 + 1.3]} color="#7c3aed" />
-          <Sofa position={[x0 + 1.1, 0, cz + 0.5]} rotation={Math.PI / 2} color="#6d28d9" />
-          <CoffeeTable position={[cx - 1.6, 0, z0 + 2.7]} />
-          <CoffeeTable position={[cx + 1.6, 0, z0 + 2.7]} />
-          <Plant position={[x1 - 0.7, 0, z0 + 0.7]} scale={1.2} />
-          <mesh position={[x1 - 1, 0.5, cz + 1.2]} castShadow>
-            <boxGeometry args={[1.4, 1, 0.6]} />
-            <meshStandardMaterial color="#1f2937" />
-          </mesh>
-        </group>
-      );
-    case 'meeting':
-      return (
-        <group>
-          <Rug zone={zone} />
-          <ZoneLabel zone={zone} />
-          {walls}
-          <MeetingTable position={[cx, 0, cz - 0.3]} />
-          {layout.meetingSeats.map((s, i) => (
-            <Chair key={i} position={[s.pos[0] - Math.sin(s.facing) * 0.1, 0, s.pos[1] - Math.cos(s.facing) * 0.1]} rotation={s.facing + Math.PI} color="#4f46e5" />
-          ))}
-          <Screen position={[cx, 0, z0 + 0.25]} width={2.6} glow="#4338ca" />
-        </group>
-      );
-    case 'presentation':
-      return (
-        <group>
-          <Rug zone={zone} />
-          <ZoneLabel zone={zone} />
-          {walls}
-          <Screen position={[cx, 0.2, z0 + 0.3]} width={4} glow="#2563eb" />
-          <mesh position={[cx, 0.1, z0 + 1.5]} receiveShadow castShadow>
-            <boxGeometry args={[4.5, 0.2, 1.2]} />
-            <meshStandardMaterial color="#1e293b" />
-          </mesh>
-          {layout.presentationSeats.map((s, i) => (
-            <Chair key={i} position={[s.pos[0], 0, s.pos[1] + 0.1]} color="#1d4ed8" />
-          ))}
-        </group>
-      );
-    case 'collaboration':
-      return (
-        <group>
-          <Rug zone={zone} />
-          <ZoneLabel zone={zone} />
-          {walls}
-          <mesh position={[cx, 0.52, cz]} castShadow receiveShadow>
-            <cylinderGeometry args={[1.2, 1.2, 0.06, 32]} />
-            <meshStandardMaterial color="#f8fafc" />
-          </mesh>
-          <mesh position={[cx, 0.26, cz]}>
-            <cylinderGeometry args={[0.1, 0.1, 0.5]} />
-            <meshStandardMaterial color="#94a3b8" metalness={0.6} />
-          </mesh>
-          <Whiteboard position={[cx, 0, z0 + 0.4]} />
-          <Plant position={[x1 - 0.7, 0, z1 - 0.9]} />
-        </group>
-      );
-    case 'executive':
-      return (
-        <group>
-          <Rug zone={zone} opacity={0.3} />
-          <ZoneLabel zone={zone} sub="CEO" />
-          {walls}
-          <group position={[cx, 0, cz - 0.5]} scale={1.25}>
-            <Desk position={[0, 0, 0]} />
-          </group>
-          <Chair position={[cx, 0, cz + 0.6]} color="#a16207" />
-          <Sofa position={[x0 + 1.1, 0, cz + 0.8]} rotation={Math.PI / 2} color="#78350f" />
-          <Bookshelf position={[cx, 0, z0 + 0.3]} />
+          <Rug x0={cx - 2.6} z0={cz - 3.2} w={5.2} d={6.4} color={zone.color} opacity={0.55} />
+          <ZoneLabel x={x0 + 0.3} z={z1 - 0.6} text="Lounge" />
+          <Sofa position={[cx, 0, cz - 2.15]} rotation={Math.PI} color="#3f3f46" />
+          <Sofa position={[cx, 0, cz + 2.15]} color="#3f3f46" />
+          <CoffeeTable position={[cx, 0, cz]} />
           <Plant position={[x1 - 0.7, 0, z0 + 0.7]} scale={1.2} />
         </group>
       );
+    case 'playground': {
+      const px = x0 + w * 0.36;
+      const sx = x0 + w - 3.2;
+      const sz = z1 - 1.6;
+      return (
+        <group>
+          <Rug x0={px - 4.2} z0={z0 + 0.3} w={8.4} d={d - 0.6} color={zone.color} />
+          <Rug x0={sx - 2.4} z0={sz - 2.6} w={4.8} d={3.6} color="#c58b4e" />
+          <ZoneLabel x={px - 4} z={z1 - 0.9} text="Playground" />
+          <PingPongTable position={[px, 0, cz]} />
+          <Sofa position={[sx, 0, sz + 0.2]} color="#26262b" />
+          <Plant position={[x1 - 0.6, 0, z0 + 0.6]} scale={1.1} />
+          <Plant position={[x0 + 0.6, 0, z1 - 0.6]} />
+        </group>
+      );
+    }
   }
   return null;
 }

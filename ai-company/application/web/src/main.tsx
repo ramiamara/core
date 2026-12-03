@@ -7,7 +7,7 @@ import { Office } from './office/Office';
 import { useCompany } from './store';
 import { ProfileDrawer } from './ui/ProfileDrawer';
 import { SidePanel } from './ui/SidePanel';
-import { HaltBanner, Legend, Login, TopBar } from './ui/TopBar';
+import { HaltBanner, Legend, Login, RoomTabs, TopBar } from './ui/TopBar';
 
 function App() {
   const [authed, setAuthed] = useState(!!getToken());
@@ -39,6 +39,7 @@ function App() {
     <div className="relative h-full w-full">
       <Office />
       <div className="pointer-events-none absolute inset-0">
+        <RoomTabs />
         <TopBar />
         <HaltBanner />
         <Legend />

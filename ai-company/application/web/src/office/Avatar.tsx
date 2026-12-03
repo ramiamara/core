@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { EmployeeState, EmployeeSummary } from '../api';
 import type { Pulse } from '../store';
-import { route, type OfficeLayout, type Seat, type V2 } from './layout';
+import { route, type BreakActivity, type OfficeLayout, type Seat, type V2 } from './layout';
 
 export const STATE_META: Record<EmployeeState, { label: string; icon: string; color: string }> = {
   idle: { label: 'Idle', icon: '', color: '#64748b' },
@@ -28,6 +28,8 @@ const PULSE_META: Record<Pulse['kind'], { icon: string; color: string }> = {
   denied: { icon: '🛡️', color: '#f43f5e' },
 };
 
+const BREAK_ICON: Record<BreakActivity, string> = { coffee: '☕', chat: '🍪', rest: '🛋️', pingpong: '🏓' };
+
 const SKIN = ['#f5d0b5', '#e8b896', '#d09a74', '#a8714f', '#7d5238', '#5c3a26'];
 const HAIR = ['#1f1611', '#3b2416', '#6b4423', '#a0522d', '#d4a373', '#111827', '#4b5563'];
 
@@ -41,6 +43,8 @@ export interface AvatarTarget {
   seat: Seat;
   seated: boolean;
   key: string;
+  /** Set only when an idle employee is shown on a break. */
+  activity?: BreakActivity;
 }
 
 const SPEED = 2.4;
@@ -83,6 +87,9 @@ export function Avatar({ employee, state, target, layout, selected, pulses, onSe
   const sit = useRef(target.seated ? 1 : 0);
   const initialised = useRef(false);
   const [hovered, setHovered] = useState(false);
+  // Show the role under the name only when the camera is close enough for it to be readable.
+  const [near, setNear] = useState(false);
+  const nearRef = useRef(false);
   const phase = useMemo(() => (h % 1000) / 160, [h]);
 
   // New destination → walk there along corridors.
@@ -94,13 +101,15 @@ export function Avatar({ employee, state, target, layout, selected, pulses, onSe
 
   useFrame((s, dt) => {
     const g = root.current;
+    const isNear = s.camera.position.distanceTo(g.position) < 30;
+    if (isNear !== nearRef.current) { nearRef.current = isNear; setNear(isNear); }
     if (!initialised.current) {
       g.position.set(target.seat.pos[0], 0, target.seat.pos[1]);
       g.rotation.y = target.seat.facing;
       initialised.current = true;
     }
     const t = s.clock.elapsedTime + phase;
-    dt = Math.min(dt, 0.05);
+    dt = Math.min(dt, 0.25); // keep real walking speed even at low frame rates
 
     // locomotion
     let walking = false;
@@ -191,11 +200,25 @@ export function Avatar({ employee, state, target, layout, selected, pulses, onSe
           ra = { s: -0.45 + Math.sin(t * 1.5) * 0.08, e: -0.9, z: -0.1 };
           headY = Math.sin(t * 0.6) * 0.4;
           break;
-        default: // idle: relaxed, leaning back
+        default: // idle: relaxed, leaning back; on a break, the break's activity
           la = { s: 0.1, e: -0.5, z: 0.18 };
           ra = { s: 0.1, e: -0.5, z: -0.18 };
           lean = -0.15 * sv;
           headY = Math.sin(t * 0.3) * 0.2;
+          if (target.activity === 'coffee') {
+            const sip = (Math.sin(t * 0.7) + 1) / 2; // cup to the mouth now and then
+            ra = { s: -0.4 - sip * 0.7, e: -1.4 - sip * 0.6, z: -0.15 };
+            la = { s: 0, e: -0.2, z: 0.1 };
+          } else if (target.activity === 'pingpong') {
+            const hit = Math.sin(t * 4.2);
+            ra = { s: -0.6 + hit * 0.5, e: -0.9, z: -0.5 + hit * 0.3 };
+            la = { s: -0.3, e: -0.8, z: 0.2 };
+            headY = hit * 0.25;
+            lean = 0.12;
+          } else if (target.activity === 'chat') {
+            ra = { s: -0.5 + Math.sin(t * 2.1) * 0.2, e: -1.0, z: -0.2 };
+            headY = Math.sin(t * 0.8) * 0.35;
+          }
       }
     }
     const k = Math.min(1, dt * 8);
@@ -328,24 +351,26 @@ export function Avatar({ employee, state, target, layout, selected, pulses, onSe
         </group>
       </group>
 
-      <Html position={[0, 2.05, 0]} center distanceFactor={36} zIndexRange={[20, 0]}>
+      <Html position={[0, target.key === 'desk' ? 2.05 : 2.05 + (h % 3) * 0.55, 0]} center zIndexRange={[20, 0]}>
         <div
           onClick={() => onSelect(employee.id)}
-          className="flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold shadow-lg"
+          className="flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-[2px] text-[10.5px] shadow-md"
           style={{
-            background: state === 'idle' ? 'rgba(15,23,42,0.7)' : 'rgba(15,23,42,0.92)',
-            border: `1.5px solid ${meta.color}`,
-            color: state === 'idle' ? '#94a3b8' : '#f1f5f9',
+            background: selected ? 'rgba(12,10,9,0.95)' : 'rgba(28,25,23,0.82)',
+            outline: state !== 'idle' || selected ? `1.5px solid ${meta.color}` : undefined,
+            color: '#fafaf9',
             animation: state === 'waiting_approval' || state === 'blocked' ? 'pulse 1.6s infinite' : undefined,
           }}
         >
-          {meta.icon && <span>{meta.icon}</span>}
-          <span>{firstName}</span>
-          {(hovered || selected) && <span className="font-normal text-slate-400">· {meta.label}</span>}
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: state === 'idle' ? '#a8a29e' : meta.color }} />
+          {state !== 'idle' ? meta.icon && <span>{meta.icon}</span> : target.activity && <span>{BREAK_ICON[target.activity]}</span>}
+          <span className="font-semibold">{firstName}</span>
+          {(near || hovered || selected) && <span className="text-stone-400">{employee.title}</span>}
+          {(hovered || selected) && <span className="text-stone-300">· {state === 'idle' && target.activity ? 'Idle (break)' : meta.label}</span>}
         </div>
       </Html>
       {recentPulse && (
-        <Html position={[0, 2.6, 0]} center distanceFactor={32} style={{ pointerEvents: 'none' }}>
+        <Html position={[0, 2.6, 0]} center style={{ pointerEvents: 'none' }}>
           <div className="text-2xl" style={{ animation: 'floatUp 4.5s ease-out forwards' }}>{PULSE_META[recentPulse.kind].icon}</div>
         </Html>
       )}

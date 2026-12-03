@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { ViewId } from './office/layout';
 import { api, type CompanyEvent, type Department, type EmployeeState, type EmployeeSummary, type Message, type Overview, type RuntimeState } from './api';
 
 /** A visual effect triggered by a real backend event (task finished, approval needed…). */
@@ -20,6 +21,13 @@ interface CompanyStore {
   feed: CompanyEvent[];
   messages: Message[];
   pulses: Pulse[];
+  /** When each currently idle employee became idle (ms), from real state events. */
+  idleSince: Record<string, number>;
+  /** Show idle employees taking breaks (cafeteria, lounge, ping-pong). Only ever applies to idle people. */
+  breaks: boolean;
+  view: { id: ViewId; nonce: number };
+  setBreaks(v: boolean): void;
+  setView(v: ViewId): void;
   selected: string | null;
   panel: 'feed' | 'channels';
   setConnected(v: boolean): void;
@@ -44,6 +52,11 @@ export const useCompany = create<CompanyStore>((set, get) => ({
   feed: [],
   messages: [],
   pulses: [],
+  idleSince: {},
+  breaks: localStorage.getItem('aico.breaks') !== 'off',
+  view: { id: 'floor', nonce: 0 },
+  setBreaks: (v) => { localStorage.setItem('aico.breaks', v ? 'on' : 'off'); set({ breaks: v }); },
+  setView: (id) => set((s) => ({ view: { id, nonce: s.view.nonce + 1 } })),
   selected: null,
   panel: 'feed',
 
@@ -59,8 +72,13 @@ export const useCompany = create<CompanyStore>((set, get) => ({
       api<CompanyEvent[]>('/activity?limit=80'),
     ]);
     const states: Record<string, RuntimeState> = {};
-    for (const e of employees) states[e.id] = e.state;
-    set({ employees, departments, overview, feed, states });
+    const idleSince: Record<string, number> = {};
+    // On load we do not know how long people have been idle, so count from now.
+    for (const e of employees) {
+      states[e.id] = e.state;
+      if (e.state.state === 'idle') idleSince[e.id] = Date.now();
+    }
+    set({ employees, departments, overview, feed, states, idleSince });
   },
 
   async refreshOverview() {
@@ -77,6 +95,14 @@ export const useCompany = create<CompanyStore>((set, get) => ({
 
     if (e.type === 'employee.state' && e.employeeId) {
       patch.states = { ...s.states, [e.employeeId]: { state: e.data.state as EmployeeState, detail: e.data.detail, currentTaskId: e.taskId, currentRunId: e.data.runId } };
+      const idleSince = { ...s.idleSince };
+      if (e.data.state === 'idle') idleSince[e.employeeId] ??= Date.now();
+      else delete idleSince[e.employeeId];
+      patch.idleSince = idleSince;
+    }
+    // Finished delegated work: the employee walks over to the person who delegated it (real hand-off).
+    if ((e.type === 'task.done' || e.type === 'task.review') && e.employeeId && e.data?.parentAssignee && e.data.parentAssignee !== e.employeeId && s.employees.some((x) => x.id === e.data.parentAssignee)) {
+      patch.collaboratingWith = { ...s.collaboratingWith, ...patch.collaboratingWith, [e.employeeId]: { target: e.data.parentAssignee, until: Date.now() + 12_000 } };
     }
     if (e.type === 'run.tool_call' && e.employeeId && e.data?.withEmployee && s.employees.some((x) => x.id === e.data.withEmployee)) {
       patch.collaboratingWith = { ...s.collaboratingWith, [e.employeeId]: { target: e.data.withEmployee, until: Date.now() + 12_000 } };

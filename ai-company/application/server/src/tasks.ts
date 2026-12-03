@@ -123,7 +123,8 @@ export class TaskStore {
     const before = this.get(id);
     if (!before) throw new Error(`Unknown task ${id}`);
     const t = this.update(id, { ...extra, status });
-    this.bus.publish({ type: `task.${status}`, actor, employeeId: t.assignee, taskId: id, summary, data: { from: before.status, to: status } });
+    const parentAssignee = t.parentId ? this.get(t.parentId)?.assignee ?? null : null;
+    this.bus.publish({ type: `task.${status}`, actor, employeeId: t.assignee, taskId: id, summary, data: { from: before.status, to: status, parentId: t.parentId, parentAssignee } });
     if (TERMINAL.includes(status) || status === 'review') this.refreshDependencies();
     return t;
   }

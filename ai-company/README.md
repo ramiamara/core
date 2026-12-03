@@ -24,7 +24,7 @@ npm run build     # → application/web/dist, served at http://127.0.0.1:4870/
 # or, while developing the UI: npm run dev  (http://localhost:5173, proxies /api to the server)
 ```
 
-Open http://127.0.0.1:4870/ and paste the CEO token (below). The office shows every employee at their desk; their state comes only from live backend events (`/api/live`). Click a person for their profile, tasks, memory, permissions, direct chat and "assign task"; answer a blocked task or accept/send back finished work from the same drawer. The right panel has the activity feed and the company/department channels with full-text search. The red button is the company-wide emergency stop.
+Open http://127.0.0.1:4870/ and paste the CEO token (below). The office (top-down, departments on the left, meeting room, cafeteria, lounge and playground on the right) shows every employee; their work state comes only from live backend events (`/api/live`). People walk to a colleague when they really delegate or hand work back. Idle employees may be shown on a coffee or ping-pong break; you can turn that off in the Live states panel. Click a person for their profile, tasks, memory, permissions, direct chat and "assign task"; answer a blocked task or accept/send back finished work from the same drawer. The right panel has the activity feed and the company/department channels with full-text search. The red button is the company-wide emergency stop.
 
 On first start a CEO token is written to `database/ceo-token` (owner-only, git-ignored). Every API call needs it:
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, clearToken, setToken } from '../api';
 import { STATE_META } from '../office/Avatar';
+import type { ViewId } from '../office/layout';
 import { useCompany } from '../store';
 
 export function Login({ onDone, error }: { onDone: () => void; error?: string }) {
@@ -111,21 +112,76 @@ export function HaltBanner() {
 
 export function Legend() {
   const states = useCompany((s) => s.states);
+  const [open, setOpen] = useState(false);
   const counts: Record<string, number> = {};
   for (const v of Object.values(states)) counts[v.state] = (counts[v.state] ?? 0) + 1;
+  const active = Object.entries(counts).filter(([k]) => k !== 'idle');
   return (
-    <div className="glass pointer-events-auto absolute bottom-3 left-3 z-10 rounded-xl px-3 py-2 text-[11px]">
-      <div className="mb-1 font-semibold uppercase tracking-wider text-slate-400">States (live)</div>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-0.5">
-        {Object.entries(STATE_META).filter(([k]) => k !== 'offline').map(([k, m]) => (
-          <div key={k} className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full" style={{ background: m.color }} />
-            <span className="text-slate-300">{m.label}</span>
-            {counts[k] ? <span className="font-bold text-slate-100">{counts[k]}</span> : null}
+    <div className="glass pointer-events-auto absolute bottom-3 left-3 z-10 max-w-[330px] rounded-xl px-3 py-2 text-[11px]">
+      <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 text-left">
+        <span className="font-semibold uppercase tracking-wider text-slate-400">Live states</span>
+        <span className="flex flex-wrap gap-x-2 text-slate-300">
+          <span>Idle {counts.idle ?? 0}</span>
+          {active.map(([k, n]) => (
+            <span key={k} className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: STATE_META[k as keyof typeof STATE_META]?.color }} />{n}</span>
+          ))}
+        </span>
+        <span className="ml-auto text-slate-500">{open ? '▾' : '▸'}</span>
+      </button>
+      {open && (
+        <>
+          <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-0.5">
+            {Object.entries(STATE_META).filter(([k]) => k !== 'offline').map(([k, m]) => (
+              <div key={k} className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full" style={{ background: m.color }} />
+                <span className="text-slate-300">{m.label}</span>
+                {counts[k] ? <span className="font-bold text-slate-100">{counts[k]}</span> : null}
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <div className="mt-1.5 text-slate-500">Drag to rotate · right-drag to pan · scroll to zoom · click a person</div>
+          <BreaksToggle />
+          <div className="mt-1.5 text-slate-500">Drag to pan · right-drag to tilt · scroll to zoom · click a person</div>
+        </>
+      )}
     </div>
+  );
+}
+
+const VIEWS: { id: ViewId; label: string }[] = [
+  { id: 'floor', label: 'Floor' },
+  { id: 'work', label: 'Work floor' },
+  { id: 'meeting', label: 'Meeting room' },
+  { id: 'cafeteria', label: 'Cafeteria' },
+  { id: 'lounge', label: 'Lounge' },
+  { id: 'playground', label: 'Playground' },
+];
+
+/** Camera shortcuts to each part of the office. */
+export function RoomTabs() {
+  const view = useCompany((s) => s.view.id);
+  const setView = useCompany((s) => s.setView);
+  return (
+    <div className="pointer-events-auto absolute bottom-3 z-20 flex -translate-x-1/2 gap-1 rounded-xl bg-stone-900/85 p-1 shadow-lg" style={{ left: 'calc((100% - 372px) / 2)' }}>
+      {VIEWS.map((v) => (
+        <button
+          key={v.id}
+          onClick={() => setView(v.id)}
+          className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${view === v.id ? 'bg-amber-400 text-stone-900' : 'text-stone-300 hover:bg-stone-700/70 hover:text-white'}`}
+        >
+          {v.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function BreaksToggle() {
+  const breaks = useCompany((s) => s.breaks);
+  const setBreaks = useCompany((s) => s.setBreaks);
+  return (
+    <label className="mt-1.5 flex cursor-pointer items-center gap-1.5 text-slate-300" title="Employees who have been idle for a while are shown on a break (cafeteria, lounge, ping-pong). Working employees never are: any real event sends them back to work.">
+      <input type="checkbox" checked={breaks} onChange={(e) => setBreaks(e.target.checked)} className="accent-amber-400" />
+      Show breaks for idle employees
+    </label>
   );
 }
