@@ -1,0 +1,7 @@
+{
+  "id": "operations",
+  "name": "Operations",
+  "manager": "operations-manager",
+  "zone": "operations-hub",
+  "description": "Keeps daily execution flowing: scheduling, follow-ups, bottlenecks, the CEO's agenda."
+}

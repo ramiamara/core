@@ -1,0 +1,31 @@
+{
+  "name": "ai-company-server",
+  "version": "0.1.0",
+  "description": "AI Company OS — orchestration backend (Claude Agent SDK)",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "seed": "tsx scripts/seed.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "e2e:real": "tsx scripts/e2e-real.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.335",
+    "@fastify/static": "^11.0.0",
+    "@fastify/websocket": "^11.3.8",
+    "better-sqlite3": "^13.2.0",
+    "fastify": "^5.12.8",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module"
+}

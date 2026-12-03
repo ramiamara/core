@@ -1,0 +1,7 @@
+{
+  "id": "hr",
+  "name": "Human Resources",
+  "manager": "hr-manager",
+  "zone": "hr-pod",
+  "description": "Recruits, configures, onboards and evaluates AI employees."
+}

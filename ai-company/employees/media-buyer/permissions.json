@@ -1,0 +1,51 @@
+{
+  "tools": [
+    "Read",
+    "Write",
+    "Edit",
+    "Glob",
+    "Grep",
+    "WebSearch",
+    "WebFetch"
+  ],
+  "companyTools": [
+    "report_progress",
+    "complete_task",
+    "fail_task",
+    "block_task",
+    "send_message",
+    "list_colleagues",
+    "list_tasks",
+    "read_task",
+    "request_approval",
+    "request_permission",
+    "memory_list",
+    "memory_read",
+    "memory_write"
+  ],
+  "filesystem": {
+    "read": [
+      "{self}",
+      "company",
+      "shared-knowledge",
+      "skills",
+      "{department}",
+      "{related-deliverables}"
+    ],
+    "write": [
+      "{self}/memory",
+      "{task-deliverables}"
+    ]
+  },
+  "network": {
+    "webSearch": true,
+    "fetchDomains": [
+      "*"
+    ]
+  },
+  "shell": {
+    "enabled": false,
+    "allowedCommandPrefixes": []
+  },
+  "delegation": "none"
+}

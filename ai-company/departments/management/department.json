@@ -1,0 +1,7 @@
+{
+  "id": "management",
+  "name": "General Management",
+  "manager": "general-manager",
+  "zone": "executive-wing",
+  "description": "Runs the company day to day on behalf of the CEO: priorities, coordination, reporting."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "finance",
+  "name": "Finance",
+  "manager": "cfo",
+  "zone": "finance-corner",
+  "description": "Budgets, accounting and financial reporting from real, imported records only."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "security",
+  "name": "Security",
+  "manager": "security-officer",
+  "zone": "security-office",
+  "description": "Protects the company: permission reviews, audits, secrets, integrations, data-leak risks."
+}

@@ -1,0 +1,45 @@
+{
+  "company": {
+    "name": "AI Company",
+    "timezone": "UTC"
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 4870
+  },
+  "runtime": {
+    "provider": "claude-agent-sdk",
+    "defaultModel": "claude-sonnet-5-5",
+    "maxConcurrentAgents": 3,
+    "maxTurnsPerRun": 40,
+    "maxBudgetUsdPerRun": 2,
+    "retryBackoffSeconds": 30,
+    "autoStart": true
+  },
+  "schedules": [
+    {
+      "id": "morning-briefing",
+      "cron": "30 7 * * 1-5",
+      "employee": "executive-secretary",
+      "title": "Daily CEO briefing",
+      "description": "Prepare the CEO daily briefing from tasks, approvals, deadlines and yesterday's deliverables.",
+      "enabled": false
+    },
+    {
+      "id": "morning-progress",
+      "cron": "45 7 * * 1-5",
+      "employee": "general-manager",
+      "title": "Morning company progress check",
+      "description": "Review company progress, blockers and priorities; message managers where action is needed.",
+      "enabled": false
+    },
+    {
+      "id": "evening-report",
+      "cron": "0 18 * * 1-5",
+      "employee": "general-manager",
+      "title": "Evening company report",
+      "description": "Summarise completed tasks, blockers and pending approvals for the CEO.",
+      "enabled": false
+    }
+  ]
+}

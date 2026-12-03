@@ -1,0 +1,95 @@
+{
+  "workspace": "/tmp/aico-e2e-tHTWZr",
+  "model": "claude-haiku-5-5",
+  "scenario1": {
+    "status": "review",
+    "deliverables": [
+      "deliverables/task_ba4afee65a2e/taglines.md"
+    ],
+    "summary": "Wrote three taglines (each 8 words or fewer) for the AI-powered 3D virtual office product, each with a one-sentence rationale, in deliverables/task_ba4afee65a2e/taglines.md. Noted that company/identity.md is still a placeholder, so the copy follows general brand voice and needs checking against approved messaging before publication.",
+    "failure": null
+  },
+  "scenario2": {
+    "status": "review",
+    "deliverables": [
+      "deliverables/task_a443047ccb27/launch-email.md"
+    ],
+    "summary": "Delegated the drafting to the Copywriter (task_df4d791393ea), reviewed the draft, and delivered the final launch email. The subject line is 50 characters and the body is 78 words, under the 120-word limit. The workspace has no confirmed product facts, pricing, launch date, link or sign-off name, so these remain bracketed placeholders for the CEO. Nothing has been sent, scheduled or published. The Copywriter's reported body count was 74; I recounted 78. The review note is included in the file.",
+    "failure": null,
+    "children": [
+      {
+        "id": "task_df4d791393ea",
+        "assignee": "copywriter",
+        "status": "done",
+        "deliverables": [
+          "deliverables/task_df4d791393ea/copywriter-draft.md"
+        ]
+      }
+    ]
+  },
+  "scenario3": {
+    "firstReply": "Acknowledged. I've noted PELICAN-42 for this session. I haven't written it to my persistent memory because code words can be secrets, and policy keeps me from storing those. If you want it saved for future sessions, tell me and I'll store it.",
+    "afterRestartReply": "PELICAN-42",
+    "rememberedAcrossRestart": true,
+    "messages": 4
+  },
+  "runs": [
+    {
+      "employee_id": "copywriter",
+      "kind": "task",
+      "status": "succeeded",
+      "cost_usd": 0.0026415099999999997,
+      "turns": 3,
+      "error": null
+    },
+    {
+      "employee_id": "marketing-manager",
+      "kind": "task",
+      "status": "succeeded",
+      "cost_usd": 0.00279181,
+      "turns": 7,
+      "error": null
+    },
+    {
+      "employee_id": "copywriter",
+      "kind": "task",
+      "status": "succeeded",
+      "cost_usd": 0.004429520000000001,
+      "turns": 3,
+      "error": null
+    },
+    {
+      "employee_id": "marketing-manager",
+      "kind": "task",
+      "status": "succeeded",
+      "cost_usd": 0.00531508,
+      "turns": 4,
+      "error": null
+    },
+    {
+      "employee_id": "general-manager",
+      "kind": "chat",
+      "status": "succeeded",
+      "cost_usd": 0.0011830900000000001,
+      "turns": 1,
+      "error": null
+    },
+    {
+      "employee_id": "general-manager",
+      "kind": "chat",
+      "status": "succeeded",
+      "cost_usd": 0.0014128200000000002,
+      "turns": 1,
+      "error": null
+    }
+  ],
+  "totalCostUsd": 0.01777383,
+  "policyDenials": [],
+  "auditChain": {
+    "ok": true,
+    "brokenAt": null,
+    "entries": 4
+  },
+  "file:deliverables/task_ba4afee65a2e/taglines.md": "# Taglines: AI-powered virtual office product\n\nConstraint: maximum 8 words each. Word counts are included in brackets.\n\n## Option 1: Your whole company, in one office [8 words]\n\n**\"Your whole company, running in one virtual office.\"**\n\nRationale: It states the core promise (a full company, not a single tool) and the 3D office setting in plain language, with no unverifiable claims.\n\n## Option 2: Run your company where your AI team works [8 words]\n\n**\"Run your company where your AI team works.\"**\n\nRationale: It puts the founder in the lead role and makes the AI employees concrete as colleagues who work in a shared space, which suits a product built around a virtual office.\n\n## Option 3: Your AI company, one walk across the office [8 words]\n\n**\"Your AI company, one walk across the office.\"**\n\nRationale: It uses the spatial, walkable nature of a 3D office as the hook, and sets up curiosity about what a founder would find on that walk without making a specific feature claim.\n\n## Notes\n\n- The company identity file (company/identity.md) is still a placeholder, so these lines follow the general brand voice (clear, confident, specific, no hype) and have not been checked against approved product messaging.\n- None of the taglines makes a quantitative or performance claim. Any version used in publication needs approval before it goes live.\n",
+  "file:deliverables/task_a443047ccb27/launch-email.md": "# Launch email: AI virtual office product\n\n**Status:** DRAFT for CEO review. Not sent, scheduled or published. Sending requires CEO approval.\n\n**Open items:** The workspace has no confirmed product facts, audience list, pricing, launch date, product link or sign-off name. Every bracketed item must be supplied or confirmed by the CEO before use.\n\n## Subject line\n\nIntroducing [PRODUCT NAME]: your AI virtual office\n\n(50 characters; limit under 60)\n\n## Body\n\nHi [FIRST NAME],\n\nOn [LAUNCH DATE], AI Company launches [PRODUCT NAME], an AI virtual office for teams that want to [CORE BENEFIT, TO CONFIRM].\n\nHere is what you can expect:\n\n- [FEATURE 1]\n- [FEATURE 2]\n- [FEATURE 3]\n\n[ACCESS, PRICING AND TERMS: TO CONFIRM]\n\nAs someone on our list, you are among the first to hear about it. Explore it here: [PRODUCT LINK]\n\nThank you for being part of our community.\n\n[SIGN-OFF NAME]\n[TITLE], AI Company\n\nBody word count: 78 (including greeting and sign-off, bracketed placeholders counted as written; bullet markers not counted). Limit: 120.\n\n## Review note\n\nI reviewed the Copywriter's draft (task_df4d791393ea) against the brief. It meets the format requirements: a subject line under 60 characters, a body under 120 words, one clear call to action, and no invented features, prices, dates or claims. Everything unverified is a bracketed placeholder for the CEO to fill. I recounted the body at 78 words, not the 74 the Copywriter reported; both are within the limit and the difference does not change the copy. The Copywriter's file was saved under its own task folder because of its write permissions; I have copied the approved text here. I kept the draft's wording, with no changes to tone or structure. Two points for the CEO: the phrase \"you are among the first to hear about it\" assumes the list is a prospect or customer list, and \"Thank you for being part of our community\" is generic and can be cut if space or tone calls for it.\n"
+}

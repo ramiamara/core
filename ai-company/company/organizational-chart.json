@@ -1,0 +1,185 @@
+{
+  "_generated": "Generated from employees/*/employee.md — do not edit by hand.",
+  "ceo": {
+    "id": "ceo",
+    "name": "CEO",
+    "title": "Chief Executive Officer"
+  },
+  "departments": [
+    {
+      "id": "finance",
+      "name": "Finance",
+      "manager": "cfo",
+      "zone": "finance-corner",
+      "description": "Budgets, accounting and financial reporting from real, imported records only."
+    },
+    {
+      "id": "hr",
+      "name": "Human Resources",
+      "manager": "hr-manager",
+      "zone": "hr-pod",
+      "description": "Recruits, configures, onboards and evaluates AI employees."
+    },
+    {
+      "id": "management",
+      "name": "General Management",
+      "manager": "general-manager",
+      "zone": "executive-wing",
+      "description": "Runs the company day to day on behalf of the CEO: priorities, coordination, reporting."
+    },
+    {
+      "id": "marketing",
+      "name": "Marketing",
+      "manager": "marketing-manager",
+      "zone": "marketing-studio",
+      "description": "Strategy, campaigns, content and marketing automation. Nothing launches without CEO approval."
+    },
+    {
+      "id": "operations",
+      "name": "Operations",
+      "manager": "operations-manager",
+      "zone": "operations-hub",
+      "description": "Keeps daily execution flowing: scheduling, follow-ups, bottlenecks, the CEO's agenda."
+    },
+    {
+      "id": "research",
+      "name": "AI Research & Training",
+      "manager": "ai-trainer",
+      "zone": "research-lab",
+      "description": "Researches AI capabilities and improves how employees work: skills, workflows, knowledge."
+    },
+    {
+      "id": "security",
+      "name": "Security",
+      "manager": "security-officer",
+      "zone": "security-office",
+      "description": "Protects the company: permission reviews, audits, secrets, integrations, data-leak risks."
+    },
+    {
+      "id": "technology",
+      "name": "Technology & Product",
+      "manager": "cto",
+      "zone": "engineering-floor",
+      "description": "Builds and runs the company's software and products."
+    }
+  ],
+  "tree": [
+    {
+      "id": "general-manager",
+      "name": "Alexandra Reed",
+      "title": "General Manager",
+      "department": "management",
+      "reports": [
+        {
+          "id": "ai-trainer",
+          "name": "Ravi Menon",
+          "title": "AI Trainer & Researcher",
+          "department": "research",
+          "reports": []
+        },
+        {
+          "id": "cfo",
+          "name": "Isabelle Laurent",
+          "title": "Chief Financial Officer",
+          "department": "finance",
+          "reports": [
+            {
+              "id": "accountant",
+              "name": "Daniel Kowalski",
+              "title": "Accountant",
+              "department": "finance",
+              "reports": []
+            }
+          ]
+        },
+        {
+          "id": "cto",
+          "name": "Hiroshi Tanaka",
+          "title": "CTO / Technology Manager",
+          "department": "technology",
+          "reports": [
+            {
+              "id": "devops-engineer",
+              "name": "Erik Johansson",
+              "title": "DevOps Engineer",
+              "department": "technology",
+              "reports": []
+            },
+            {
+              "id": "product-manager",
+              "name": "Priya Raman",
+              "title": "Product Manager",
+              "department": "technology",
+              "reports": []
+            },
+            {
+              "id": "senior-developer",
+              "name": "Nadia Haddad",
+              "title": "Senior Full-Stack Developer",
+              "department": "technology",
+              "reports": []
+            }
+          ]
+        },
+        {
+          "id": "hr-manager",
+          "name": "Samuel Okafor",
+          "title": "HR Manager",
+          "department": "hr",
+          "reports": []
+        },
+        {
+          "id": "marketing-manager",
+          "name": "Sofia Marquez",
+          "title": "Marketing Manager",
+          "department": "marketing",
+          "reports": [
+            {
+              "id": "automation-specialist",
+              "name": "Lucas Ferreira",
+              "title": "Marketing Automation Specialist",
+              "department": "marketing",
+              "reports": []
+            },
+            {
+              "id": "copywriter",
+              "name": "Amara Nwosu",
+              "title": "Copywriter",
+              "department": "marketing",
+              "reports": []
+            },
+            {
+              "id": "media-buyer",
+              "name": "Jonah Whitaker",
+              "title": "Media Buyer",
+              "department": "marketing",
+              "reports": []
+            }
+          ]
+        },
+        {
+          "id": "operations-manager",
+          "name": "Mei Lin Zhao",
+          "title": "Operations Manager",
+          "department": "operations",
+          "reports": [
+            {
+              "id": "executive-secretary",
+              "name": "Clara Moreau",
+              "title": "Executive Secretary",
+              "department": "operations",
+              "reports": []
+            }
+          ]
+        },
+        {
+          "id": "security-officer",
+          "name": "Viktor Halvorsen",
+          "title": "Chief Security Officer",
+          "department": "security",
+          "reports": []
+        }
+      ]
+    }
+  ]
+}
